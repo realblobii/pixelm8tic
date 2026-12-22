@@ -1,10 +1,6 @@
-/ArmorPaint/
-/jobs/
-/results/
-/palette.png
-/dither.png
-/.venv/
 __pycache__/
 *.py[cod]
-/installer/payload/
-/dist/
+.venv/
+/palette.png
+/dither.png
+.DS_Store
