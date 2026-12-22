@@ -2,6 +2,12 @@
 // ArmorPaint MiniC plugin. The launcher supplies the private job directory.
 void *plugin;
 char *ready = "@READY@";
+char *wake = "@WAKE@";
+
+void wake_worker(){
+    buffer_t *signal=sys_string_to_buffer("1");
+    iron_file_save_bytes(wake,signal,1);
+}
 char *job = "";
 char *status = "Ready";
 project_t *source;
@@ -170,10 +176,17 @@ void save_setting(char *key,char *value){
 }
 
 void begin_job() {
-    if(!iron_file_exists(ready)){report("Start Pixelm8tic launcher");return;}
+    wake_worker();
+    started=sys_time();
+    state=3;
+}
+
+void wait_for_worker(){
+    if(sys_time()-started>12){report("Helper unavailable. Run ./Autostart or ./Start");return;}
+    if(!iron_file_exists(ready)){return;}
     job = sys_buffer_to_string(script_load_blob(ready));
     char *request = string("%s/request",job);
-    if(iron_file_exists(request)){report("Restart Pixelm8tic launcher");return;}
+    if(iron_file_exists(request)){return;}
     source = script_get_project();
     if(uniform_density){
         script_export_mesh(string("%s/model.obj",job));
@@ -196,6 +209,7 @@ void begin_job() {
     char *c = string("%d %d %d %d",dither,(int)strength,(int)scale,(int)small);
     buffer_t *data = sys_string_to_buffer(string("%s %s %s",a,b,c));
     iron_file_save_bytes(request,data,data->length);
+    wake_worker();
     started = sys_time();
     state = 2;
 }
@@ -204,6 +218,7 @@ void on_update() {
     if(state == 0){return;}
     iron_delay_idle_sleep();
     if(state == 1){begin_job();return;}
+    if(state == 3){wait_for_worker();return;}
     if(sys_time()-started > 90){report("Timeout. Check helper.");return;}
     char *error = string("%s/error",job);
     if(iron_file_exists(error)){report(sys_buffer_to_string(script_load_blob(error)));return;}
@@ -311,6 +326,7 @@ void main(){
     palettes->buffer[9]="Slate";
     palettes->buffer[10]="Custom palette.png";
     plugin=plugin_create();
+    wake_worker();
     plugin_notify_on_ui(plugin,on_ui);
     plugin_notify_on_update(plugin,on_update);
 }

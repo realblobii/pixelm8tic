@@ -6,7 +6,38 @@ Pixelate a painted model and import the result as a new base-color fill. Uniform
 
 [Treasure Chest](https://opengameart.org/content/treasure-chest) by WeaponGuy, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The comparison uses rebuilt UVs and textures processed with Pixelm8tic, rendered in Blender.
 
-## Quick start on Linux
+## Install on Windows or Linux
+
+Download the [native installer](https://github.com/realblobii/pixelm8tic/releases/latest) for your architecture. Choose amd64 for most Intel and AMD computers, or arm64 for ARM devices. You need an existing writable installation of ArmorPaint with the MiniC plugin API, an internet connection and one current user session. Older JavaScript plugin versions are incompatible.
+
+1. Close ArmorPaint. Run the Windows EXE or extract the Linux archive and launch the executable. Linux requires glibc, Zenity (GTK) and a systemd user session.
+2. Check the detected path, or use **Browse** to select the ArmorPaint folder containing `data/plugins`. Choose **Install**. Use a personal writable copy if the application is in a protected folder.
+3. Start ArmorPaint directly and enable **Preferences → Plugins → pixelm8tic.c**.
+
+The installer uses native dialogs. It fetches the current [uv](https://github.com/astral-sh/uv) release, checks the download against the release digest, then installs stable CPython 3 and binary wheels for Pillow, NumPy and SciPy. It does not require a system Python installation.
+
+```text
+ArmorPaint/data/
+├── plugins/pixelm8tic.c
+└── Pixelm8tic/
+    ├── py/runtime/
+    ├── py/venv/
+    ├── helper.py
+    ├── density.py
+    ├── jobs/
+    └── results/
+```
+
+For installer users, put optional palette.png and dither.png in `data/Pixelm8tic/`. Results are saved under that same folder. Linux uses a systemd user path unit. Windows uses a lightweight pythonw watcher registered under the current user's Run key. The processing worker exits after 15 idle seconds. The watcher starts it again on demand. Use one session per installation.
+
+To unregister the watcher and remove the plugin entry, close ArmorPaint and run the command for your OS from `data/Pixelm8tic/`. Keep the results folder if your projects reference these images.
+
+- Windows PowerShell — `.\py\venv\Scripts\python.exe register.py --remove`
+- Linux — `./py/venv/bin/python register.py --remove`
+
+The executable also supports `--install /path/to/ArmorPaint` for unattended setup. To build from source with Go 1.25+ and Bash, run `./installer/build.sh linux/amd64 windows/amd64`. This stages the embedded plugin sources and creates binaries in `dist/`. Experimental build targets include darwin/amd64 and darwin/arm64. The [installer notices](installer/NOTICES.txt) cover bundled components.
+
+## Alternative Linux source checkout
 
 Install Git, Bash, flock, Python 3 with venv, and the [ArmorPaint build dependencies](https://github.com/armory3d/armory/blob/c592c21da588054d8c99e048add7541536c133dc/base/docs/linux_deps.md). Use a Vulkan-capable desktop session.
 
@@ -16,7 +47,15 @@ cd pixelm8tic
 ./Start
 ```
 
-On first launch, Setup builds a local copy of ArmorPaint from a pinned upstream revision. If Python dependencies are missing it installs them into a local virtual environment. Subsequent launches start the helper and ArmorPaint together.
+On first launch, Setup builds a local copy of ArmorPaint from a pinned upstream revision. If Python dependencies are missing it installs them into a local virtual environment. On Linux with a systemd user session, Setup installs a per-user path watcher for this checkout. It activates Python only when the plugin signals it. No root access is required.
+
+### Automatic startup for a source checkout
+
+After building from source, open `ArmorPaint/ArmorPaint` directly. Enabling Pixelm8tic in Preferences → Plugins starts the Python helper automatically, including when ArmorPaint restores enabled plugins at startup. After 15 idle seconds Python exits. Clicking **Pixelate** wakes it again, even if the app has stayed open. A single project session per checkout is supported.
+
+For an existing source checkout, run `./Autostart` once after updating and restart ArmorPaint. The command installs the plugin into this checkout’s ArmorPaint folder and enables a systemd user path unit watching `jobs/wake`. The watcher persists across logins and runs the local `helper.py` as your user. Use a trusted checkout. Check it with `./Autostart status` or remove it with `./Autostart remove` before moving or deleting the checkout. Run `./Autostart` again at the new location.
+
+Without systemd, or with the watcher disabled, use `./Start` to run the helper for the lifetime of the app.
 
 ## Defaults
 

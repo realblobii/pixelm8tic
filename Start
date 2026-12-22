@@ -2,23 +2,17 @@
 set -eu
 cd "$(dirname "$(realpath "$0")")"
 if [[ ! -x ArmorPaint/ArmorPaint ]]; then ./Setup; fi
+if [[ -f ArmorPaint/data/Pixelm8tic/install.json ]]; then exec ./ArmorPaint/ArmorPaint "$@"; fi
 if [[ -x .venv/bin/python ]]; then export PATH="$PWD/.venv/bin:$PATH"; fi
 mkdir -p jobs results
 exec 9>jobs/lock
 flock -n 9 || { echo "Pixelm8tic is already running."; exit 1; }
-rm -f jobs/ready
-python3 - <<'PY'
-from pathlib import Path
-code = Path("pixelm8tic.c").read_text().replace("@READY@",str(Path("jobs/ready").resolve()))
-Path("ArmorPaint/data/plugins/pixelm8tic.c").write_text(code)
-PY
+./Autostart plugin
+if ./Autostart status >/dev/null 2>&1; then
+    exec ./ArmorPaint/ArmorPaint "$@"
+fi
+# Portable fallback without a systemd user session.
 python3 -u helper.py &
 worker=$!
 trap 'kill "$worker" 2>/dev/null || true' EXIT
-for i in {1..200}; do
-    if [[ -s jobs/ready ]]; then break; fi
-    kill -0 "$worker" || exit 1
-    sleep .05
-done
-test -s jobs/ready || { echo "Helper did not start."; exit 1; }
 ./ArmorPaint/ArmorPaint "$@"

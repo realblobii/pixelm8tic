@@ -1,5 +1,5 @@
 """Pixelm8tic texture worker. One local job per ArmorPaint session at a time."""
-import time, secrets, os
+import time, secrets, os, sys
 from pathlib import Path
 import numpy as np
 from PIL import Image, ImageColor
@@ -92,7 +92,7 @@ def quantize(im, cfg, palette=None, custom=None):
 
 def atomic(path, text):
     tmp = path.with_suffix('.tmp')
-    tmp.write_text(text)
+    tmp.write_text(text, encoding="utf-8")
     os.replace(tmp,path)
 
 def process(job):
@@ -117,20 +117,53 @@ def process(job):
             p.unlink()
     atomic(job/'done',str(target))
 
-def serve():
+def pending_job():
+    # Keep the same unused directory across idle shutdowns. A click can
+    # arrive while systemd is starting a new process.
+    ready = JOBS/'ready'
+    if ready.exists():
+        job = Path(ready.read_text(encoding="utf-8"))
+        if (job.parent == JOBS and not job.is_symlink() and job.is_dir()
+                and not (job/'done').exists() and not (job/'error').exists()):
+            return job
+    job = JOBS/secrets.token_hex(6)
+    job.mkdir()
+    atomic(ready,str(job))
+    return job
+
+def serve(on_demand=False, idle=15):
     RESULTS.mkdir(exist_ok=True)
     JOBS.mkdir(exist_ok=True)
-    while True:
-        job = JOBS/secrets.token_hex(6)
-        job.mkdir()
-        atomic(JOBS/'ready',str(job))
-        while not (job/'request').exists() or not (job/'request').stat().st_size:
-            time.sleep(.12)
-        try:
-            process(job)
-        except Exception as exc:
-            print(exc,flush=True)
-            atomic(job/'error',str(exc))
+    with (JOBS/'worker.lock').open('a') as lock:
+        if os.name == "nt":
+            import msvcrt
+            lock.seek(0)
+            msvcrt.locking(lock.fileno(),msvcrt.LK_NBLCK,1)
+        else:
+            import fcntl
+            fcntl.flock(lock,fcntl.LOCK_EX | fcntl.LOCK_NB)
+        wake = JOBS/'wake'
+        job = pending_job()
+        deadline = time.monotonic()+idle
+        while True:
+            # Consume the marker before checking for work. A later signal
+            # survives an idle exit and causes systemd to start us again.
+            if wake.exists():
+                wake.unlink(missing_ok=True)
+                deadline = time.monotonic()+idle
+            request = job/'request'
+            if request.exists() and request.stat().st_size:
+                try:
+                    process(job)
+                except Exception as exc:
+                    print(exc,flush=True)
+                    atomic(job/'error',str(exc))
+                job = pending_job()
+                deadline = time.monotonic()+idle
+            elif on_demand and time.monotonic()>=deadline:
+                return
+            else:
+                time.sleep(.12)
 
 if __name__ == '__main__':
-    serve()
+    serve('--on-demand' in sys.argv)
