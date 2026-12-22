@@ -27,7 +27,11 @@ Use **Reset Defaults** to restore 24 pixels per meter, 1 model unit per meter, n
 1. Open a project. Select the top paint layer so the new fill appears above your work.
 2. Open the Plugins tab and expand Pixelm8tic. If hidden, check Preferences → Plugins → pixelm8tic.c.
 3. Leave Uniform texel density enabled. Start at 24 pixels/m, set Units/m to match your mesh, and choose Generated palette with 32 colors. Click Pixelate. The plugin exports using your current settings, processes the base map locally and imports a PNG. By default it also creates a material and base-color fill.
-4. Hide the previous Pixelm8tic layer before trying another setting. Otherwise the next run includes the previous result. Wait for import before changing projects.
+4. Change your paint or settings and click **Pixelate** again. Pixelm8tic excludes its previous fills from the export and refreshes the result in place. Wait for import before changing projects.
+
+The previous fill stays visible while the helper works. A failed run leaves it intact. A successful refresh moves the ungrouped output above new paint layers and hides older generated copies. Grouped outputs keep their position. With **Add base color fill** off, the plugin imports the recalculated PNG without changing the existing fill.
+
+The plugin recognizes base-color-only fills when both the layer and material are named `Pixelm8tic` or a numbered variant like `Pixelm8tic.001`. Reserve these names for plugin output. To keep a version, rename its layer and hide it before recalculating. If another layer shares the output material, the plugin creates a separate fill to avoid modifying the shared material. Previous PNGs remain available in Textures and on disk.
 
 Keep the export settings at generic, visible layers, PNG and one texture set. The generic base map is opaque. The fill leaves the other PBR channels alone. The output is a snapshot. It does not update while you paint. Keep files in `results/` with your project or pack the textures before moving it. Temporary exports use `jobs/`.
 

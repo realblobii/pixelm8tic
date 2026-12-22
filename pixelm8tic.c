@@ -32,6 +32,97 @@ string_array_t *patterns;
 string_array_t *palettes;
 string_array_t *sampling;
 
+// Keep the previous result on screen while the helper works. The snapshot
+// excludes generated fills, including numbered copies from earlier versions.
+slot_layer_t *previous;
+slot_material_t *previous_material;
+buffer_t *visibility;
+
+bool output_name(char *name){
+    if(string_equals(name,"Pixelm8tic")){return true;}
+    if(!starts_with(name,"Pixelm8tic.")){return false;}
+    int n=string_length(name);
+    if(n<14){return false;}
+    for(int j=11;j<n;j++){
+        if(string_index_of("0123456789",substring(name,j,j+1))<0){return false;}
+    }
+    return true;
+}
+
+bool generated(slot_layer_t *layer){
+    if(layer==NULL || layer->fill_material==NULL){return false;}
+    if(!layer->paint_base || layer->paint_opac || layer->paint_rough || layer->paint_met || layer->paint_nor || layer->paint_occ || layer->paint_height || layer->paint_emis || layer->paint_subs){return false;}
+    slot_material_t *mat=layer->fill_material;
+    ui_node_canvas_t *canvas=mat->canvas;
+    return output_name(layer->name) && output_name(canvas->name);
+}
+
+void snapshot(){
+    int total=script_layer_count();
+    if(visibility==NULL || visibility->length<total){visibility=buffer_create(total);}
+    previous=NULL;
+    previous_material=NULL;
+    for(int i=0;i<total;i++){
+        slot_layer_t *l=script_layer_at(i);
+        buffer_set_u8(visibility,i,0);
+        if(generated(l)){
+            if(l->visible || previous==NULL){
+                previous=l;
+                previous_material=l->fill_material;
+            }
+            if(l->visible){
+                buffer_set_u8(visibility,i,1);
+                l->visible=false;
+            }
+        }
+    }
+    export_texture_run(job,false);
+    for(int k=0;k<total;k++){
+        if(buffer_get_u8(visibility,k)!=0){
+            slot_layer_t *old=script_layer_at(k);
+            old->visible=true;
+        }
+    }
+}
+
+bool refresh(int index){
+    if(script_layer_index(previous)<0){return false;}
+    if(!generated(previous) || previous->fill_material!=previous_material){return false;}
+    // A duplicated material reference may also drive a hand-edited layer.
+    for(int i=0;i<script_layer_count();i++){
+        slot_layer_t *other=script_layer_at(i);
+        if(other!=previous && other->fill_material==previous_material){return false;}
+    }
+    context_t *ctx=script_get_context();
+    slot_material_t *selected=ctx->material;
+    script_material_set(previous_material);
+    ui_node_t *tex=script_material_get_node("TEX_IMAGE");
+    if(tex==NULL){
+        script_material_set(selected);
+        return false;
+    }
+    script_material_set_button(tex,0,index);
+    script_material_update();
+    previous->visible=true;
+    script_layer_update(previous);
+    if(selected!=previous_material){script_material_set(selected);}
+    return true;
+}
+
+void finish_fill(slot_layer_t *current){
+    // A new paint layer may have been placed above the previous result.
+    int top=script_layer_count()-1;
+    if(current->parent==NULL && script_layer_index(current)<top){
+        script_layer_move(current,top);
+    }
+    for(int i=0;i<script_layer_count();i++){
+        slot_layer_t *l=script_layer_at(i);
+        if(l!=current && generated(l)){l->visible=false;}
+    }
+    context_t *ctx=script_get_context();
+    ctx->ddirty=2;
+}
+
 void report(char *msg) {
     status = msg;
     console_info(msg);
@@ -44,6 +135,11 @@ void apply_result(char *path) {
     int index = script_asset_index(path);
     if(index < 0){report("PNG saved. Import failed.");return;}
     if(!fill){report("Imported into Textures");return;}
+    if(refresh(index)){
+        finish_fill(previous);
+        report("Recalculated base color fill");
+        return;
+    }
     slot_material_t *mat = script_material_create("Pixelm8tic");
     if(mat == NULL){report("Cannot create material");return;}
     ui_node_t *tex = script_material_create_node_at("TEX_IMAGE",50,240);
@@ -63,6 +159,7 @@ void apply_result(char *path) {
     layer->paint_height = false;
     layer->paint_emis = false;
     layer->paint_subs = false;
+    finish_fill(layer);
     script_layer_update(layer);
     report("Added base color fill");
 }
@@ -84,14 +181,14 @@ void begin_job() {
         save_setting("overrides",string(" %s",overrides));
         for(int i=0;i<script_layer_count();i++){
             slot_layer_t *l=script_layer_at(i);
-            if(l->visible && l->fill_material!=NULL){
+            if(l->visible && l->fill_material!=NULL && !generated(l)){
                 slot_material_t *m=l->fill_material;
                 ui_node_canvas_t *canvas=m->canvas;
                 save_setting(string("mat-%d",i),string("%d %s",l->object_mask,canvas->name));
             }
         }
     }
-    export_texture_run(job,false);
+    snapshot();
     int y = height;
     if(square){y = 0;}
     char *a = string("%d %d %d %d %d",(int)width,y,soft,mode,(int)count);
@@ -181,7 +278,7 @@ void on_ui(){
     ui_check(&fill,"Add base color fill","Otherwise only import the PNG");
     ui_row2();
     if(ui_button("Reset Defaults",UI_ALIGN_CENTER,"Restore the starting settings")){reset_defaults();}
-    if(ui_button("Pixelate",UI_ALIGN_CENTER,"Uses current export settings")){state=1;}
+    if(ui_button("Pixelate",UI_ALIGN_CENTER,"Recalculate from visible source layers")){state=1;}
     ui_text(status,0,0);
 }
 
