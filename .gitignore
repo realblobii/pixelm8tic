@@ -1,0 +1,8 @@
+/ArmorPaint/
+/jobs/
+/results/
+/palette.png
+/dither.png
+/.venv/
+__pycache__/
+*.py[cod]

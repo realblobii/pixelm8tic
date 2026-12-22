@@ -1,0 +1,58 @@
+# Pixelm8tic for ArmorPaint
+
+Pixelate a painted model and import the result as a new base-color fill. Uniform density adjusts the grid for each UV island so a small lock and a large panel can share the same pixel size.
+
+![Treasure chest with unfiltered textures, a fixed grid, and two uniform densities](docs/chest.webp)
+
+[Treasure Chest](https://opengameart.org/content/treasure-chest) by WeaponGuy, [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/). The comparison uses rebuilt UVs and textures processed with Pixelm8tic, rendered in Blender.
+
+## Quick start on Linux
+
+Install Git, Bash, flock, Python 3 with venv, and the [ArmorPaint build dependencies](https://github.com/armory3d/armory/blob/c592c21da588054d8c99e048add7541536c133dc/base/docs/linux_deps.md). Use a Vulkan-capable desktop session.
+
+```sh
+git clone https://github.com/realblobii/pixelm8tic.git
+cd pixelm8tic
+./Start
+```
+
+On first launch, Setup builds a local copy of ArmorPaint from a pinned upstream revision. If Python dependencies are missing it installs them into a local virtual environment. Subsequent launches start the helper and ArmorPaint together.
+
+## Defaults
+
+Use **Reset Defaults** to restore 24 pixels per meter, 1 model unit per meter, nearest sampling, a generated 32-color palette, and 4×4 Bayer dithering at 20% strength. The full-size result imports as a base-color fill. The comparison above uses different settings to illustrate the effect of density.
+
+## Using the plugin
+
+1. Open a project. Select the top paint layer so the new fill appears above your work.
+2. Open the Plugins tab and expand Pixelm8tic. If hidden, check Preferences → Plugins → pixelm8tic.c.
+3. Leave Uniform texel density enabled. Start at 24 pixels/m, set Units/m to match your mesh, and choose Generated palette with 32 colors. Click Pixelate. The plugin exports using your current settings, processes the base map locally and imports a PNG. By default it also creates a material and base-color fill.
+4. Hide the previous Pixelm8tic layer before trying another setting. Otherwise the next run includes the previous result. Wait for import before changing projects.
+
+Keep the export settings at generic, visible layers, PNG and one texture set. The generic base map is opaque. The fill leaves the other PBR channels alone. The output is a snapshot. It does not update while you paint. Keep files in `results/` with your project or pack the textures before moving it. Temporary exports use `jobs/`.
+
+## Uniform texel density
+
+The default measures each connected UV island using the mesh exported by ArmorPaint. Choose OBJ as the mesh export format and use a single non-overlapping 0–1 UV tile. One model unit equals one meter by default. Set Units/m to 100 for centimeter coordinates or 1000 for millimeters. Apply object scaling before importing. The OBJ snapshot uses stored mesh coordinates, independent of camera zoom.
+
+Set Overrides to a semicolon-separated list such as `Steel=64;Lock=16`. Exact object names take priority over visible fill material names assigned to that object. A fill without an object assignment applies across the atlas. The uppermost matching fill at each scope wins. Painted masks and layered materials cannot assign separate densities within one island.
+
+Each island uses a grid proportional to the square root of its physical area divided by its UV area. Dithering repeats in grid cells and restarts at island boundaries. Generated palettes are computed per island. Use a common LUT for identical colors. The output stays at full atlas size. Uncovered areas keep their input pixels. Each result includes a CSV showing requested and achieved average densities. Grid rounding, stretched UVs, source resolution and the 2048-cell limit per axis can affect the result. Overlapping UVs share pixels, with the first island taking priority.
+
+Turn off Uniform texel density for fixed columns, optional independent rows and grid-size output. Run `python3 test_density.py` to check equal UV areas with different physical sizes, overrides and unit scaling.
+
+## Controls
+
+- Nearest samples one texel per cell. Nearest softer averages the cell. Unlock Square pixels to specify rows separately. Each grid dimension is capped at 2048 and the input dimension.
+- Generated palette uses median cut with 2–256 colors. Per channel uses 1–8 bits each. Lookup table offers ten original palettes. Original colors skips quantization.
+- For custom lookup, place `palette.png` beside Start. Use up to 256 distinct visible swatches or an N² by N cube LUT with red across, green down and blue slices left to right.
+- Dither offers two Bayer sizes, checker and custom. Place a grayscale `dither.png` beside Start to tile your own pattern. Blend adjusts the threshold strength and Scale enlarges the pattern.
+- Save at grid size makes a small PNG. Leave it off for nearest-neighbor expansion to the export resolution. Disable Add base color fill for texture import only.
+
+## Build and checks
+
+This independent adaptation follows the [published Pixel8r feature list](https://actiondawg.itch.io/pixel8r2). Its algorithms, controls and palettes are original. Exact visual parity has not been verified.
+
+The tested upstream [ArmorPaint](https://github.com/armory3d/armory/tree/c592c21da588054d8c99e048add7541536c133dc/paint) was built from unmodified source for Linux x86-64 with Vulkan. Setup enables Pixelm8tic and disables texture filtering. See ArmorPaint/license.md. Other builds may use incompatible plugin APIs.
+
+The launcher uses Bash, flock and Python 3 with Pillow, NumPy and SciPy. Run `python3 test_filter.py` from the folder to check the algorithms.
