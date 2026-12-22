@@ -44,7 +44,7 @@ func dataDir(dir string) string {
 func detect() string {
 	home, _ := os.UserHomeDir()
 	exe, _ := os.Executable()
-	dirs := []string{p.Dir(exe), ".", p.Join(home, "pixelm8tic", "ArmorPaint"), "/opt/ArmorPaint", "/Applications/ArmorPaint.app", "/usr/share/armorpaint"}
+	dirs := []string{"/usr/lib/armorpaint", p.Dir(exe), ".", p.Join(home, "pixelm8tic", "ArmorPaint"), "/opt/ArmorPaint", "/Applications/ArmorPaint.app", "/usr/share/armorpaint"}
 	for _, base := range []string{home, p.Join(home, "Downloads"), p.Join(home, "Desktop"), p.Join(home, "Applications"), p.Join(home, ".local", "share"), os.Getenv("ProgramFiles"), os.Getenv("LOCALAPPDATA"), os.Getenv("ProgramFiles(x86)")} {
 		if base == "" {
 			continue
@@ -157,7 +157,17 @@ func uvBinary(dest string) error {
 func install(dir string, progress func(int, string)) error {
 	data := dataDir(dir)
 	if data == "" {
-		return fmt.Errorf("Choose a writable ArmorPaint folder containing data/plugins and C plugins such as autosave.c.")
+		return fmt.Errorf("Choose an ArmorPaint folder containing data/plugins and C plugins such as autosave.c.")
+	}
+	if err := compatible(data); err != nil {
+		return err
+	}
+	system := protected(data)
+	if system {
+		progress(4, "Requesting permission to install in "+data)
+		if err := authorize(data); err != nil {
+			return err
+		}
 	}
 	root := p.Join(data, "Pixelm8tic")
 	if strings.ContainsAny(root, "\r\n\"") || len(root) > 750 {
@@ -230,11 +240,25 @@ func install(dir string, progress func(int, string)) error {
 			return e
 		}
 	}
-	version, e := run(python, "-X", "utf8", "register.py")
+	args := []string{"-X", "utf8", "register.py"}
+	if system {
+		args = append(args, "--system")
+	}
+	version, e := run(python, args...)
 	if e != nil {
 		return e
 	}
 	lines := strings.Split(version, "\n")
 	progress(100, "Installed with Python "+lines[len(lines)-1])
+	return nil
+}
+
+func compatible(data string) error {
+	for _, sample := range []string{"autosave.c", "hello_world.c"} {
+		b, err := os.ReadFile(p.Join(data, "plugins", sample))
+		if err == nil && bytes.Contains(b, []byte("ui_handle_create(")) {
+			return fmt.Errorf("This ArmorPaint build uses an older plugin API. Install the latest upstream ArmorPaint (armorpaint-git on Arch) and try again.")
+		}
+	}
 	return nil
 }

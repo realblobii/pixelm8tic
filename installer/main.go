@@ -12,6 +12,13 @@ import (
 )
 
 func main() {
+	if len(os.Args) == 3 && os.Args[1] == "--prepare-system" {
+		if err := prepareSystem(os.Args[2]); err != nil {
+			fmt.Fprintln(os.Stderr, err)
+			os.Exit(1)
+		}
+		return
+	}
 	if len(os.Args) == 3 && os.Args[1] == "--install" {
 		if err := install(os.Args[2], func(i int, s string) { fmt.Println(i, s) }); err != nil {
 			fmt.Fprintln(os.Stderr, err)
@@ -28,7 +35,7 @@ func main() {
 		}
 		os.Exit(1)
 	}
-	dir := detect()
+	dir := autoDetect()
 	for {
 		if dir == "" {
 			selection, err := zenity.SelectFile(zenity.Directory(), zenity.Title("Choose the ArmorPaint folder"))
@@ -39,12 +46,21 @@ func main() {
 		}
 		data := dataDir(dir)
 		if data == "" {
-			zenity.Error("Choose the ArmorPaint folder containing data/plugins and C plugins such as autosave.c.", title)
+			zenity.Error("Choose the latest upstream ArmorPaint folder containing data/plugins and C plugins such as autosave.c.", title)
 			dir = ""
 			continue
 		}
-		text := "Install Pixelm8tic here?\n\n" + filepath.Join(data, "Pixelm8tic") + "\n\nClose ArmorPaint first. Setup installs private Python, the plugin and a per-user startup watcher."
-		err := zenity.Question(text, title, zenity.Width(420), zenity.OKLabel("Install"), zenity.ExtraButton("Browse…"), zenity.CancelLabel("Cancel"))
+		if e := compatible(data); e != nil {
+			zenity.Error(e.Error(), title)
+			dir = ""
+			continue
+		}
+		text := "Is this the correct ArmorPaint folder?\n\n" + filepath.Dir(data) + "\n\nWe recommend the latest upstream ArmorPaint. Close ArmorPaint before installing."
+		if protected(data) {
+			text += "\n\nYes opens the administrator prompt for the protected plugin files."
+		}
+		text += "\nSetup installs private Python and a per-user startup watcher."
+		err := zenity.Question(text, title, zenity.Width(420), zenity.OKLabel("Yes"), zenity.ExtraButton("No, browse…"), zenity.CancelLabel("Cancel"))
 		if err == zenity.ErrExtraButton {
 			dir = ""
 			continue

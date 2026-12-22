@@ -8,11 +8,17 @@ Pixelate a painted model and import the result as a new base-color fill. Uniform
 
 ## Install on Windows or Linux
 
-Download the [native installer](https://github.com/realblobii/pixelm8tic/releases/latest) for your architecture. Choose amd64 for most Intel and AMD computers, or arm64 for ARM devices. You need an existing writable installation of ArmorPaint with the MiniC plugin API, an internet connection and one current user session. Older JavaScript plugin versions are incompatible.
+**Use the latest [upstream ArmorPaint](https://github.com/armory3d/armory/tree/main/paint) build.** On Arch Linux, we recommend `armorpaint-git`. Pixelm8tic uses the newer MiniC layer API tested at revision `c592c21`. The older 1.0 build with `ui_handle_create` is incompatible.
+
+Download the [native installer](https://github.com/realblobii/pixelm8tic/releases/latest) for your architecture. Choose amd64 for most Intel and AMD computers, or arm64 for ARM devices. You need an existing installation of ArmorPaint with the MiniC plugin API, an internet connection and one current user session. Older JavaScript plugin versions are incompatible.
 
 1. Close ArmorPaint. Run the Windows EXE or extract the Linux archive and launch the executable. Linux requires glibc, Zenity (GTK) and a systemd user session.
-2. Check the detected path, or use **Browse** to select the ArmorPaint folder containing `data/plugins`. Choose **Install**. Use a personal writable copy if the application is in a protected folder.
+2. Confirm the detected ArmorPaint folder with **Yes** or select **No, browse…** to choose the folder containing `data/plugins`.
+   - Linux automatically runs `find` as your normal user. It checks package locations first. Only after you choose **Yes** does it request authorization for a protected package under `/usr/lib`, `/usr/share`, `/usr/local/lib` or `/usr/local/share`. This requires polkit and a desktop authentication agent. Launch setup as your regular user.
+   - For other locations and Windows, choose a writable copy of ArmorPaint.
 3. Start ArmorPaint directly and enable **Preferences → Plugins → pixelm8tic.c**.
+
+For a protected Linux package, a small privileged step creates a private `data/Pixelm8tic` folder owned by the installing user and writes the plugin entry to `data/plugins/pixelm8tic.c`. This setup supports one user per ArmorPaint installation. Python, downloads and the background worker run as the desktop user. If downloading fails after authorization, rerun setup to complete the installation.
 
 The installer uses native dialogs. It fetches the current [uv](https://github.com/astral-sh/uv) release, checks the download against the release digest, then installs stable CPython 3 and binary wheels for Pillow, NumPy and SciPy. It does not require a system Python installation.
 
@@ -35,7 +41,9 @@ To unregister the watcher and remove the plugin entry, close ArmorPaint and run 
 - Windows PowerShell — `.\py\venv\Scripts\python.exe register.py --remove`
 - Linux — `./py/venv/bin/python register.py --remove`
 
-The executable also supports `--install /path/to/ArmorPaint` for unattended setup. To build from source with Go 1.25+ and Bash, run `./installer/build.sh linux/amd64 windows/amd64`. This stages the embedded plugin sources and creates binaries in `dist/`. Experimental build targets include darwin/amd64 and darwin/arm64. The [installer notices](installer/NOTICES.txt) cover bundled components.
+For a protected Linux installation, remove the root-owned `data/plugins/pixelm8tic.c` with administrator rights after unregistering the watcher.
+
+The executable also supports `--install /path/to/ArmorPaint` to specify the folder directly. Protected folders still require authorization. To build from source with Go 1.25+ and Bash, run `./installer/build.sh linux/amd64 windows/amd64`. This stages the embedded plugin sources and creates binaries in `dist/`. Experimental build targets include darwin/amd64 and darwin/arm64. The [installer notices](installer/NOTICES.txt) cover bundled components.
 
 ## Alternative Linux source checkout
 

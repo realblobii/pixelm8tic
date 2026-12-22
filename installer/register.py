@@ -57,7 +57,9 @@ if '--watch' in sys.argv:
     sys.exit()
 if remove:
     register()
-    if loader.exists() and root.as_posix() in loader.read_text(encoding='utf8'):
+    if loader.exists() and not os.access(loader.parent,os.W_OK):
+        print("Remove the system plugin entry with administrator permission:",loader)
+    elif loader.exists() and root.as_posix() in loader.read_text(encoding='utf8'):
         loader.unlink()
     sys.exit()
 
@@ -65,11 +67,12 @@ import numpy, PIL, scipy.spatial, scipy.ndimage, helper, density
 code=(root/'pixelm8tic.c').read_text(encoding='utf8')
 for key in ['ready','wake']:
     code=code.replace('@'+key.upper()+'@',(jobs/key).as_posix().replace('"','\\"'))
-if loader.exists() and not (root/'install.json').exists():
+if '--system' not in sys.argv and loader.exists() and not (root/'install.json').exists():
     (root/'previous-loader.txt').write_bytes(loader.read_bytes())
 register()
-tmp=loader.with_suffix('.tmp')
-tmp.write_text(code,encoding='utf8')
-tmp.replace(loader)
+if '--system' not in sys.argv:
+    tmp=loader.with_suffix('.tmp')
+    tmp.write_text(code,encoding='utf8')
+    tmp.replace(loader)
 (root/'install.json').write_text(json.dumps(dict(python=sys.version.split()[0],worker=tag)))
 print(sys.version.split()[0])
